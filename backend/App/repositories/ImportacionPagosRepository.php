@@ -330,7 +330,13 @@ class ImportacionPagosRepository
             return [];
         }
 
-        $cond = "PD.CDGEM = 'EMPFIN' AND PD.ESTATUS = 'A' AND (PD.INCIDENCIA = 1 OR PD.CDGNS = '000000')";
+        // Pendientes: siempre. Ya procesadas en cierre: solo si la fecha de pago es de los últimos 15 días.
+        $cond = "PD.CDGEM = 'EMPFIN' AND PD.ESTATUS = 'A'
+            AND (PD.INCIDENCIA = 1 OR PD.CDGNS = '000000')
+            AND (
+                (PD.ID_IMPORTACION IS NULL AND PD.F_IMPORTACION IS NULL)
+                OR TRUNC(PD.FECHA) >= TRUNC(SYSDATE) - 15
+            )";
         $params = [];
 
         if ($fechaDesde !== null && $fechaDesde !== '') {

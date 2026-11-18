@@ -348,8 +348,10 @@ class Pagos extends Controller
                             "data-archivo='" + String(f.ARCHIVO || "").replace(/'/g, "&#39;") + "' " +
                             "data-id='" + (f.ID_LOTE_IMPORTACION != null ? f.ID_LOTE_IMPORTACION : "") + "'>" +
                             "<i class='fa fa-edit'></i> Corregir</button>";
+                        // ISO|DD/MM/YYYY: DataTables ordena por ISO (cronológico), se muestra DD/MM/YYYY.
+                        const fechaCelda = (f.FECHA || "") + "|" + (f.FECHA_FMT || f.FECHA || "-");
                         return [
-                            f.FECHA_FMT || f.FECHA || "-",
+                            fechaCelda,
                             '<span class="celda-principal">' + (f.REFERENCIA || "-") + "</span>",
                             '<span class="celda-principal">' + (f.CDGNS || "-") + "</span>",
                             f.CICLO || "-",
@@ -653,7 +655,18 @@ class Pagos extends Controller
                         { className: "ci-col-check", targets: 0 }
                     ]
                 });
-                $("#" + idTablaIncidencias).DataTable({ ...opcionesTabla(), order: [[0, "desc"]] });
+                $("#" + idTablaIncidencias).DataTable({
+                    ...opcionesTabla(),
+                    order: [[0, "desc"]],
+                    columnDefs: [{
+                        targets: 0,
+                        render: (data, type) => {
+                            const parts = String(data == null ? "" : data).split("|");
+                            if (type === "sort" || type === "type") return parts[0] || "";
+                            return parts[1] || parts[0] || "-";
+                        }
+                    }, { orderable: false, targets: 6 }]
+                });
                 $("#" + idTablaDetalle).DataTable(opcionesTabla());
 
                 $("#btn_previsualizar").click(previsualizar);
