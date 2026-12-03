@@ -794,4 +794,128 @@ class ImportacionPagosRepository
             'secuencia' => $secuencia,
         ]);
     }
+
+    /**
+     * Nombre del grupo (NS) asociado al crédito, con ciclo entregado si existe.
+     *
+     * @return array{CDGNS: string, NOMBRE: string, CICLO: string|null}|null
+     */
+    public function obtenerGrupoPorCredito(string $credito): ?array
+    {
+        $credito = str_pad(preg_replace('/\D/', '', $credito), 6, '0', STR_PAD_LEFT);
+        if ($credito === '' || $credito === '000000') {
+            return null;
+        }
+
+        $db = new Database();
+        if ($db->db_activa === null) {
+            return null;
+        }
+
+        $sql = <<<SQL
+            SELECT
+                NS.CODIGO AS CDGNS,
+                NVL(TRIM(NS.NOMBRE), '') AS NOMBRE,
+                (
+                    SELECT MIN(PRN.CICLO) KEEP (
+                        DENSE_RANK FIRST ORDER BY
+                            CASE WHEN REGEXP_LIKE(PRN.CICLO, '^[0-9]+$') THEN 0 ELSE 1 END,
+                            LPAD(PRN.CICLO, 2, '0')
+                    )
+                    FROM PRN
+                    WHERE PRN.CDGEM = NS.CDGEM
+                      AND PRN.CDGNS = NS.CODIGO
+                      AND PRN.SITUACION = 'E'
+                ) AS CICLO
+            FROM NS
+            WHERE NS.CDGEM = 'EMPFIN'
+              AND NS.CODIGO = :credito
+        SQL;
+
+        try {
+            $row = $db->queryOne($sql, ['credito' => $credito]);
+            if (!is_array($row) || empty($row['CDGNS'])) {
+                return null;
+            }
+            $ciclo = isset($row['CICLO']) && $row['CICLO'] !== null && $row['CICLO'] !== ''
+                ? self::normalizarCiclo((string) $row['CICLO'])
+                : null;
+
+            return [
+                'CDGNS' => trim((string) $row['CDGNS']),
+                'NOMBRE' => trim((string) ($row['NOMBRE'] ?? '')),
+                'CICLO' => $ciclo,
+            ];
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Busca grupos por nombre (coincidencias parciales) con crédito, ciclo entregado y sucursal.
+     *
+     * @return array<int, array{CDGNS: string, NOMBRE: string, CICLO: string|null, SUCURSAL: string}>
+     */
+    public function buscarGruposPorNombre(string $nombre, int $limite = 25): array
+    {
+        $nombre = trim($nombre);
+        if (mb_strlen($nombre) < 2) {
+            return [];
+        }
+
+        $db = new Database();
+        if ($db->db_activa === null) {
+            return [];
+        }
+
+        $limite = max(1, min(50, $limite));
+
+        $sql = <<<SQL
+            SELECT * FROM (
+                SELECT
+                    NS.CODIGO AS CDGNS,
+                    NVL(TRIM(NS.NOMBRE), '') AS NOMBRE,
+                    NVL(TRIM(CO.NOMBRE), '') AS SUCURSAL,
+                    (
+                        SELECT MIN(PRN.CICLO) KEEP (
+                            DENSE_RANK FIRST ORDER BY
+                                CASE WHEN REGEXP_LIKE(PRN.CICLO, '^[0-9]+$') THEN 0 ELSE 1 END,
+                                LPAD(PRN.CICLO, 2, '0')
+                        )
+                        FROM PRN
+                        WHERE PRN.CDGEM = NS.CDGEM
+                          AND PRN.CDGNS = NS.CODIGO
+                          AND PRN.SITUACION = 'E'
+                    ) AS CICLO
+                FROM NS
+                LEFT JOIN CO
+                    ON CO.CODIGO = NS.CDGCO
+                WHERE NS.CDGEM = 'EMPFIN'
+                  AND UPPER(NS.NOMBRE) LIKE '%' || UPPER(:nombre) || '%'
+                ORDER BY NS.NOMBRE, NS.CODIGO
+            ) WHERE ROWNUM <= :limite
+        SQL;
+
+        try {
+            $rows = $db->queryAll($sql, ['nombre' => $nombre, 'limite' => $limite]);
+            if (!is_array($rows)) {
+                return [];
+            }
+            $out = [];
+            foreach ($rows as $row) {
+                $ciclo = isset($row['CICLO']) && $row['CICLO'] !== null && $row['CICLO'] !== ''
+                    ? self::normalizarCiclo((string) $row['CICLO'])
+                    : null;
+                $out[] = [
+                    'CDGNS' => trim((string) ($row['CDGNS'] ?? '')),
+                    'NOMBRE' => trim((string) ($row['NOMBRE'] ?? '')),
+                    'CICLO' => $ciclo,
+                    'SUCURSAL' => trim((string) ($row['SUCURSAL'] ?? '')),
+                ];
+            }
+            return $out;
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
 }

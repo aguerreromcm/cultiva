@@ -4,8 +4,11 @@ namespace App\controllers;
 
 defined("APPPATH") or die("Access denied");
 
+use App\models\Creditos as CreditosDao;
+use App\services\AplicacionPagosService;
 use App\services\CierreDiaService;
 use App\services\ImportacionPagosService;
+use App\services\PagosNoIdentificadosService;
 use Core\Controller;
 use Core\View;
 
@@ -57,6 +60,7 @@ class Pagos extends Controller
                 showWarning(msgCierreEnProceso);
                 return true;
             };
+            window.bloqueadoPorCierre = bloqueadoPorCierre;
 
             const formateaMoneda = (v) => {
                 const n = parseFloat(v);
@@ -464,11 +468,12 @@ class Pagos extends Controller
             const aplicarBloqueoCierre = () => {
                 const b = cierreEnProceso;
                 $("body").toggleClass("ci-cierre-en-proceso", b);
-                $("#corresponsal, #archivo_layout, #btn_previsualizar, #fecha_cierre, #btn_procesar_cierre, #btn_guardar_correccion, #corr_tipo, #corr_credito, #corr_ciclo")
+                $("#corresponsal, #archivo_layout, #btn_previsualizar, #fecha_cierre, #btn_procesar_cierre, #btn_guardar_correccion, #corr_tipo, #corr_credito, #corr_ciclo, #corr_buscar_grupo, #btn_buscar_grupo, #fechaConsulta, #btnConsultar, #btnAplicarPagos, #glBuscar, #glCredito, #glFechaAplicacion, #glRegistrar, #btnAplicarPdi, #chkTodosAplicar")
                     .prop("disabled", b);
+                $(".cd-post-opcion, .cd-aplicar-pdi, .cd-ver-bitacora, .cd-ver-resumen, .cd-sel-apl").prop("disabled", b);
                 actualizaBotonExportar();
                 if (b) {
-                    $("#modalPreviewImportacion, #modalCorregirIncidencia, #modalDetalleImportacion").modal("hide");
+                    $("#modalPreviewImportacion, #modalCorregirIncidencia, #modalDetalleImportacion, #modalAplicarPdi, #modalResultadoProceso").modal("hide");
                     previewActual = null;
                     $("#btn_confirmar").prop("disabled", true);
                     muestraAvisoEjecucion();
@@ -536,6 +541,8 @@ class Pagos extends Controller
                 if (estadoCierre.fecha_sugerida) $("#fecha_cierre").val(estadoCierre.fecha_sugerida);
                 cargarHistorial();
                 cargarIncidencias();
+                if (typeof window.refrescarHistoricoCierreDia === "function") window.refrescarHistoricoCierreDia();
+                if (typeof window.refrescarOperativosCierreDia === "function") window.refrescarOperativosCierreDia();
                 if (!fecha) return;
 
                 $.getJSON("/Pagos/ResultadoCierre/", { fecha: fecha }, (res) => {
@@ -699,6 +706,77 @@ class Pagos extends Controller
                     $("#hint-extension").text(ext ? "Extensiones: " + ext : "");
                 });
 
+                const limpiarGrupoIncidencia = () => {
+                    $("#corr_grupo_info").hide();
+                    $("#corr_grupo_nombre").text("—");
+                    $("#corr_buscar_grupo").val("");
+                    $("#corr_grupos_resumen").text("");
+                    $("#tablaGruposIncidencia tbody").empty();
+                    $("#corr_grupos_resultados").hide();
+                };
+
+                const mostrarGrupoIncidencia = (nombre) => {
+                    if (!nombre) {
+                        $("#corr_grupo_info").hide();
+                        $("#corr_grupo_nombre").text("—");
+                        return;
+                    }
+                    $("#corr_grupo_nombre").text(nombre);
+                    $("#corr_grupo_info").show();
+                };
+
+                let timerGrupoCredito = null;
+                const consultarGrupoPorCredito = () => {
+                    const credito = ($("#corr_credito").val() || "").replace(/\D/g, "");
+                    if (credito.length !== 6) {
+                        mostrarGrupoIncidencia("");
+                        return;
+                    }
+                    $.ajax({
+                        url: "/Pagos/ConsultaGrupoCreditoIncidencia/",
+                        type: "POST",
+                        dataType: "json",
+                        data: { credito }
+                    }).done((res) => {
+                        if (!res || !res.success || !res.datos) {
+                            mostrarGrupoIncidencia("");
+                            return;
+                        }
+                        mostrarGrupoIncidencia(res.datos.NOMBRE || "");
+                    }).fail(() => mostrarGrupoIncidencia(""));
+                };
+
+                const buscarGruposIncidencia = () => {
+                    const nombre = ($("#corr_buscar_grupo").val() || "").trim();
+                    if (nombre.length < 2) {
+                        return showWarning("Capture al menos 2 caracteres del nombre del grupo.");
+                    }
+                    consultaServidor("/Pagos/BuscarGruposIncidencia/", { nombre }, (res) => {
+                        const caja = $("#corr_grupos_resultados").show();
+                        const tbody = $("#tablaGruposIncidencia tbody").empty();
+                        if (!res.success) {
+                            $("#corr_grupos_resumen").text(res.mensaje || "Sin coincidencias.");
+                            return;
+                        }
+                        const filas = (res.datos && res.datos.filas) || [];
+                        $("#corr_grupos_resumen").text(filas.length
+                            ? ("Se encontraron " + filas.length + " coincidencia(s). Seleccione un crédito.")
+                            : "No se encontraron coincidencias.");
+                        filas.forEach((f) => {
+                            const tr = $("<tr></tr>");
+                            tr.append($("<td class='celda-principal'></td>").text(f.CDGNS || ""));
+                            tr.append($("<td class='ci-corr-ciclo'></td>").text(f.CICLO || "—"));
+                            tr.append($("<td></td>").text(f.SUCURSAL || "—"));
+                            const btn = $("<button type='button' class='btn btn-xs btn-primary ci-corr-usar'></button>")
+                                .attr("data-credito", f.CDGNS || "")
+                                .attr("data-nombre", f.NOMBRE || "")
+                                .html("<i class='fa fa-check'></i> Usar");
+                            tr.append($("<td class='text-center'></td>").append(btn));
+                            tbody.append(tr);
+                        });
+                    });
+                };
+
                 $(document).on("click", ".btn-corregir", function () {
                     if (bloqueadoPorCierre()) return;
                     const fecha = $(this).data("fecha");
@@ -714,10 +792,35 @@ class Pagos extends Controller
                     $("#corr_tipo").val("P");
                     $("#corr_credito").val("");
                     $("#corr_ciclo").val("");
+                    limpiarGrupoIncidencia();
                     $("#modalCorregirIncidencia")
                         .data("archivo", archivo)
                         .data("id-lote", idLote)
                         .modal("show");
+                });
+
+                $("#corr_credito").on("input", function () {
+                    clearTimeout(timerGrupoCredito);
+                    timerGrupoCredito = setTimeout(consultarGrupoPorCredito, 350);
+                });
+
+                $("#btn_buscar_grupo").on("click", buscarGruposIncidencia);
+                $("#corr_buscar_grupo").on("keypress", (e) => {
+                    if (e.key === "Enter") {
+                        e.preventDefault();
+                        buscarGruposIncidencia();
+                    }
+                });
+
+                $("#corr_grupos_resultados").on("click", ".ci-corr-usar", function () {
+                    const credito = String($(this).data("credito") || "");
+                    const nombre = String($(this).data("nombre") || "");
+                    $("#corr_credito").val(credito);
+                    mostrarGrupoIncidencia(nombre);
+                    $("#corr_grupos_resultados").hide();
+                    $("#tablaGruposIncidencia tbody").empty();
+                    $("#corr_grupos_resumen").text("");
+                    $("#corr_ciclo").focus();
                 });
 
                 $("#btn_guardar_correccion").click(async () => {
@@ -726,12 +829,14 @@ class Pagos extends Controller
                     const ciclo = ($("#corr_ciclo").val() || "").trim();
                     const tipoRegistro = $("#corr_tipo").val();
                     const tipoTexto = $("#corr_tipo option:selected").text().toLowerCase();
+                    const grupoNombre = ($("#corr_grupo_nombre").text() || "").trim();
                     if (!credito || !ciclo) {
                         return showWarning("Capture el crédito y el ciclo.");
                     }
+                    const detalleGrupo = grupoNombre && grupoNombre !== "—" ? (" (" + grupoNombre + ")") : "";
                     const ok = await confirmarMovimiento(
                         "Confirmar corrección",
-                        "Se actualizará el registro como " + tipoTexto + " con crédito " + credito + " y ciclo " + ciclo + ". ¿Desea continuar?"
+                        "Se actualizará el registro como " + tipoTexto + " con crédito " + credito + detalleGrupo + " y ciclo " + ciclo + ". ¿Desea continuar?"
                     );
                     if (!ok) return;
 
@@ -788,7 +893,12 @@ class Pagos extends Controller
         HTML;
 
         $extraHeader = $this->GetExtraHeader('Cierre de día')
-            . '<link href="/css/pagos-importar.css" rel="stylesheet">';
+            . '<link href="/css/pagos-importar.css" rel="stylesheet">'
+            . '<link href="/css/folios-tarjeta.css" rel="stylesheet">'
+            . '<link href="/css/pagos-con-gl.css" rel="stylesheet">'
+            . '<link href="/css/aplicacion-pagos.css" rel="stylesheet">'
+            . '<link href="/css/cierre-dia.css" rel="stylesheet">';
+        $extraFooter .= '<script src="/js/cierre-dia-tabs.js"></script>';
         View::set('header', $this->_contenedor->header($extraHeader));
         View::set('footer', $this->_contenedor->footer($extraFooter));
         View::render('pagos_importar');
@@ -887,6 +997,16 @@ class Pagos extends Controller
         echo json_encode(ImportacionPagosService::corregirIncidencia($datos));
     }
 
+    public function ConsultaGrupoCreditoIncidencia()
+    {
+        echo json_encode(ImportacionPagosService::consultarGrupoPorCredito((string) ($_POST['credito'] ?? '')));
+    }
+
+    public function BuscarGruposIncidencia()
+    {
+        echo json_encode(ImportacionPagosService::buscarGruposPorNombre((string) ($_POST['nombre'] ?? '')));
+    }
+
     public function EstadoCierre()
     {
         echo json_encode(CierreDiaService::estado());
@@ -919,6 +1039,91 @@ class Pagos extends Controller
     public function ResultadoCierre()
     {
         echo json_encode(CierreDiaService::resultado((string) ($_GET['fecha'] ?? '')));
+    }
+
+    public function ConsultaHistoricoCierre()
+    {
+        echo json_encode(CierreDiaService::historico((string) ($_POST['fecha'] ?? '')));
+    }
+
+    public function InformacionDiaCierre()
+    {
+        echo json_encode(CierreDiaService::obtenerResumenCierreDia((string) ($_POST['fecha'] ?? '')));
+    }
+
+    public function ConsultaPagosPostCierre()
+    {
+        try {
+            $respuesta = AplicacionPagosService::consultar(trim((string) ($_POST['fecha'] ?? '')));
+        } catch (\Throwable $e) {
+            $respuesta = \Core\Model::Responde(false, 'Error al consultar los pagos pendientes.', null, $e->getMessage());
+        }
+        echo json_encode($respuesta);
+    }
+
+    public function ProcesaPagosPostCierre()
+    {
+        set_time_limit(0);
+        if ($bloqueo = CierreDiaService::respuestaSiEnEjecucion()) {
+            echo json_encode($bloqueo);
+            return;
+        }
+        try {
+            $claves = null;
+            if (isset($_POST['claves']) && is_array($_POST['claves'])) {
+                $claves = $_POST['claves'];
+            } elseif (!empty($_POST['seleccion'])) {
+                $claves = [];
+            }
+            $respuesta = AplicacionPagosService::procesar(
+                trim((string) ($_POST['fecha'] ?? '')),
+                (string) $this->__usuario,
+                $claves
+            );
+        } catch (\Throwable $e) {
+            $respuesta = \Core\Model::Responde(false, 'Error al procesar los pagos.', null, $e->getMessage());
+        }
+        echo json_encode($respuesta);
+    }
+
+    public function ConsultaPagosNoIdentificados()
+    {
+        echo json_encode(PagosNoIdentificadosService::consultar((string) ($_POST['fecha'] ?? '')));
+    }
+
+    public function AplicaPagoNoIdentificado()
+    {
+        set_time_limit(0);
+        if ($bloqueo = CierreDiaService::respuestaSiEnEjecucion()) {
+            echo json_encode($bloqueo);
+            return;
+        }
+        echo json_encode(PagosNoIdentificadosService::aplicar([
+            'fecha' => $_POST['fecha'] ?? '',
+            'secuencia' => $_POST['secuencia'] ?? '',
+            'credito' => $_POST['credito'] ?? '',
+            'ciclo' => $_POST['ciclo'] ?? '',
+            'tipo' => $_POST['tipo'] ?? '',
+            'usuario' => (string) $this->__usuario,
+        ]));
+    }
+
+    public function ConsultaLiquidacionGL()
+    {
+        echo json_encode(CreditosDao::ConsultaPagoGL(trim((string) ($_POST['credito'] ?? ''))));
+    }
+
+    public function AplicaLiquidacionGL()
+    {
+        if ($bloqueo = CierreDiaService::respuestaSiEnEjecucion()) {
+            echo json_encode($bloqueo);
+            return;
+        }
+        echo json_encode(CreditosDao::AplicarPagoGL([
+            'credito' => $_POST['credito'] ?? '',
+            'fecha_pago' => $_POST['fecha_pago'] ?? '',
+            'usuario' => $this->__usuario,
+        ]));
     }
 
     /**

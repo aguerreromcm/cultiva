@@ -5,7 +5,9 @@ namespace App\services;
 defined("APPPATH") or die("Access denied");
 
 use App\repositories\CierreDiaRepository;
+use App\repositories\PagosAplicacionRepository;
 use Core\Model;
+use Jobs\models\CierreDia as JobsDao;
 
 /**
  * Cierre de día: validación, lanzamiento del Job en segundo plano y consulta de estado.
@@ -15,9 +17,148 @@ class CierreDiaService
 {
     const MSG_EN_EJECUCION = 'Hay un cierre de día en proceso. Espere a que termine para realizar cualquier acción.';
 
+    /** Días que muestra el histórico: la fecha consultada y los 6 anteriores. */
+    const DIAS_HISTORICO = 7;
+
     public static function enEjecucion(): bool
     {
         return CierreDiaJobLock::jobActivo();
+    }
+
+    /**
+     * Estado del cierre de una fecha: si ya concluyó con éxito y si hay algún cierre en ejecución.
+     *
+     * @return array{ejecutado: bool, enEjecucion: bool}
+     */
+    public static function estadoCierreFecha(string $fecha): array
+    {
+        $repo = new CierreDiaRepository();
+        $sp = $repo->getEstatusSpPorFecha($fecha);
+        $ejecutado = $sp !== null
+            && (int) ($sp['EN_PROCESO'] ?? 0) === 0
+            && (int) ($sp['EXITO'] ?? 0) === 1;
+
+        return [
+            'ejecutado' => $ejecutado,
+            'enEjecucion' => !empty($repo->validaCierreEnEjecucion()) || self::enEjecucion(),
+        ];
+    }
+
+    /**
+     * Histórico de la fecha consultada y los 6 días anteriores según BITACORA_CIERRE_DIARIO.
+     */
+    public static function historico(string $fecha): array
+    {
+        $fechaNorm = PagosAplicacionRepository::coerceFechaYmD($fecha);
+        if ($fechaNorm === null) {
+            return Model::Responde(false, 'Seleccione una fecha válida.', null, 'Fecha inválida');
+        }
+
+        $inicio = date('Y-m-d', strtotime($fechaNorm . ' -' . (self::DIAS_HISTORICO - 1) . ' days'));
+        $repo = new CierreDiaRepository();
+        $porFecha = [];
+        foreach ($repo->getHistoricoBitacora($inicio, $fechaNorm) as $fila) {
+            $porFecha[(string) ($fila['FECHA_ISO'] ?? '')] = $fila;
+        }
+
+        $dias = [];
+        for ($i = 0; $i < self::DIAS_HISTORICO; $i++) {
+            $dia = date('Y-m-d', strtotime($fechaNorm . ' -' . $i . ' days'));
+            $fila = $porFecha[$dia] ?? null;
+            $base = [
+                'fecha' => $dia,
+                'fechaFmt' => date('d/m/Y', strtotime($dia)),
+                'consultada' => $i === 0,
+            ];
+
+            if ($fila === null) {
+                $dias[] = $base + [
+                    'estado' => 'pendiente',
+                    'estadoTexto' => 'Pendiente de procesar',
+                    'usuario' => null,
+                    'inicio' => null,
+                    'fin' => null,
+                    'registrosCierre' => null,
+                    'creditosDevengo' => null,
+                    'montoDevengo' => null,
+                    'mensaje' => '',
+                ];
+                continue;
+            }
+
+            $enProceso = (int) ($fila['EN_PROCESO'] ?? 0) === 1;
+            $exito = (int) ($fila['EXITO'] ?? 0) === 1;
+            if ($enProceso) {
+                $estado = ['procesando', 'Procesando'];
+            } elseif ($exito) {
+                $estado = ['finalizado', 'Finalizado'];
+            } else {
+                $estado = ['error', 'Error'];
+            }
+            $metrica = function ($valor, $decimales = false) use ($enProceso) {
+                if ($enProceso || $valor === null || $valor === '') {
+                    return null;
+                }
+                return $decimales ? round((float) $valor, 2) : (int) $valor;
+            };
+
+            $dias[] = $base + [
+                'estado' => $estado[0],
+                'estadoTexto' => $estado[1],
+                'usuario' => $fila['USUARIO'] ?? null,
+                'inicio' => $fila['INICIO'] ?? null,
+                'fin' => $fila['FIN'] ?? null,
+                'registrosCierre' => $metrica($fila['CIERRE_REGISTROS'] ?? null),
+                'creditosDevengo' => $metrica($fila['DEVENGO_REGISTROS'] ?? null),
+                'montoDevengo' => $metrica($fila['DEVENGO_MONTO'] ?? null, true),
+                'mensaje' => (string) ($fila['MENSAJE'] ?? ''),
+            ];
+        }
+
+        return Model::Responde(true, 'OK', ['fecha' => $fechaNorm, 'dias' => $dias]);
+    }
+
+    /**
+     * Quita el prefijo «Resultado de la validación:» y normaliza espacios de los SP.
+     */
+    public static function limpiarMotivo($texto): string
+    {
+        $texto = preg_replace('/^\s*Resultado de la validaci\S*n:\s*/iu', '', (string) $texto);
+        return trim(preg_replace('/\s+/u', ' ', $texto));
+    }
+
+    /**
+     * Resumen HTML del cierre (mismo contenido del correo) para la pestaña Histórico.
+     */
+    public static function obtenerResumenCierreDia(string $fechaYmd): array
+    {
+        $fechaNorm = PagosAplicacionRepository::coerceFechaYmD($fechaYmd);
+        if ($fechaNorm === null) {
+            return Model::Responde(false, 'Fecha no válida.');
+        }
+
+        $idProceso = (new CierreDiaRepository())->getIdProcesoCierre($fechaNorm);
+        if ($idProceso === null) {
+            return Model::Responde(false, 'No hay un cierre concluido para el ' . date('d/m/Y', strtotime($fechaNorm)) . '.');
+        }
+
+        try {
+            $resultado = JobsDao::ResultadoCierreDia($fechaNorm, $idProceso);
+            if (empty($resultado['success'])) {
+                return Model::Responde(false, $resultado['mensaje'] ?? 'No se encontró el resultado del cierre.');
+            }
+
+            $datos = $resultado['datos'];
+            $lineas = preg_split('/\r\n|\r|\n/', trim((string) ($datos['MENSAJE'] ?? '')));
+            $datos['MENSAJE'] = end($lineas);
+
+            return Model::Responde(true, 'OK', [
+                'asunto' => 'Cierre del día ' . $datos['FECHA_CALCULO'],
+                'html' => CierreDiaCorreoPresenter::plantilla($datos),
+            ]);
+        } catch (\Throwable $e) {
+            return Model::Responde(false, 'Error al obtener el resumen de cierre.', null, $e->getMessage());
+        }
     }
 
     /**

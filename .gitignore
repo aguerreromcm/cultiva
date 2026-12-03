@@ -1,6 +1,7 @@
 .vscode
 configuracion.ini
 backend/Jobs/Logs/*
+backend/logs/
 .pdf
 *.sql
 .ini

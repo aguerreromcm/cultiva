@@ -211,4 +211,123 @@ class CierreDiaRepository
             return null;
         }
     }
+
+    /**
+     * Cierres en bitácora entre dos fechas (un renglón por día; el más reciente).
+     *
+     * @return array<int, array>
+     */
+    public function getHistoricoBitacora(string $fechaInicio, string $fechaFin): array
+    {
+        $qry = <<<SQL
+            SELECT
+                FECHA_ISO,
+                INICIO,
+                FIN,
+                USUARIO,
+                EXITO,
+                EN_PROCESO,
+                CIERRE_REGISTROS,
+                DEVENGO_REGISTROS,
+                DEVENGO_MONTO,
+                MENSAJE
+            FROM (
+                SELECT
+                    TO_CHAR(TRUNC(b.FECHA_CALCULO), 'YYYY-MM-DD') AS FECHA_ISO,
+                    TO_CHAR(b.INICIO, 'DD/MM/YYYY HH24:MI') AS INICIO,
+                    TO_CHAR(b.FIN, 'DD/MM/YYYY HH24:MI') AS FIN,
+                    b.USUARIO,
+                    NVL(b.EXITO, 0) AS EXITO,
+                    CASE WHEN b.FIN IS NULL THEN 1 ELSE 0 END AS EN_PROCESO,
+                    b.CIERRE_REGISTROS,
+                    b.DEVENGO_REGISTROS,
+                    b.DEVENGO_MONTO,
+                    b.MENSAJE,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY TRUNC(b.FECHA_CALCULO)
+                        ORDER BY CASE WHEN b.ID_PROCESO IS NULL THEN 1 ELSE 0 END, b.INICIO DESC NULLS LAST
+                    ) AS RN
+                FROM BITACORA_CIERRE_DIARIO b
+                WHERE b.FECHA_CALCULO >= TO_DATE(:inicio, 'YYYY-MM-DD')
+                  AND b.FECHA_CALCULO < TO_DATE(:fin, 'YYYY-MM-DD') + 1
+            )
+            WHERE RN = 1
+        SQL;
+
+        try {
+            $db = new Database();
+            if ($db->db_activa === null) {
+                return [];
+            }
+            $filas = $db->queryAll($qry, ['inicio' => $fechaInicio, 'fin' => $fechaFin]);
+            return is_array($filas) ? $filas : [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * ID_PROCESO del último cierre concluido de la fecha (para el resumen del correo).
+     */
+    public function getIdProcesoCierre(string $fechaCierre): ?string
+    {
+        $qry = <<<SQL
+            SELECT b.ID_PROCESO
+            FROM BITACORA_CIERRE_DIARIO b
+            WHERE TRUNC(b.FECHA_CALCULO) = TO_DATE(:fecha, 'YYYY-MM-DD')
+              AND b.FIN IS NOT NULL
+              AND b.ID_PROCESO IS NOT NULL
+            ORDER BY b.INICIO DESC NULLS LAST
+            FETCH FIRST 1 ROW ONLY
+        SQL;
+
+        try {
+            $db = new Database();
+            if ($db->db_activa === null) {
+                return null;
+            }
+            $r = $db->queryOne($qry, ['fecha' => $fechaCierre]);
+            return is_array($r) && !empty($r['ID_PROCESO']) ? (string) $r['ID_PROCESO'] : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Estatus del renglón del SP para la fecha (ignora candados PHP sin ID_PROCESO).
+     *
+     * @return array{USUARIO?: string, INICIO?: string, FIN?: string, EXITO?: int|string, EN_PROCESO?: int|string}|null
+     */
+    public function getEstatusSpPorFecha(string $fechaCierre): ?array
+    {
+        $fechaCierre = trim($fechaCierre);
+        if ($fechaCierre === '') {
+            return null;
+        }
+
+        $qry = <<<SQL
+            SELECT
+                b.USUARIO,
+                TO_CHAR(b.INICIO, 'DD/MM/YYYY HH24:MI:SS') AS INICIO,
+                TO_CHAR(b.FIN, 'DD/MM/YYYY HH24:MI:SS') AS FIN,
+                NVL(b.EXITO, 0) AS EXITO,
+                CASE WHEN b.FIN IS NULL THEN 1 ELSE 0 END AS EN_PROCESO
+            FROM BITACORA_CIERRE_DIARIO b
+            WHERE TRUNC(b.FECHA_CALCULO) = TO_DATE(:fecha, 'YYYY-MM-DD')
+              AND b.ID_PROCESO IS NOT NULL
+            ORDER BY b.INICIO DESC NULLS LAST
+            FETCH FIRST 1 ROW ONLY
+        SQL;
+
+        try {
+            $db = new Database();
+            if ($db->db_activa === null) {
+                return null;
+            }
+            $r = $db->queryOne($qry, ['fecha' => $fechaCierre]);
+            return is_array($r) && !empty($r) ? $r : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
 }

@@ -1,0 +1,186 @@
+/* Aplicación de pagos — complementa folios-tarjeta.css y pagos-con-gl.css */
+
+.pagos-post-cierre-page .ppc-desglose {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--ft-dark);
+    font-variant-numeric: tabular-nums;
+}
+
+.pagos-post-cierre-page .ppc-desglose b {
+    font-size: 18px;
+}
+
+.pagos-post-cierre-page .ppc-accion-nota {
+    margin: 0 0 4px;
+}
+
+.pagos-post-cierre-page .ppc-alerta-ok {
+    background: rgba(46, 125, 82, 0.06);
+    border-color: rgba(46, 125, 82, 0.28);
+}
+
+.pagos-post-cierre-page .ppc-alerta-ok .pgl-alerta-icon {
+    background: linear-gradient(180deg, #3fb950 0%, #238636 100%);
+}
+
+.pagos-post-cierre-page .ppc-alerta-ok strong {
+    color: #2e7d52;
+}
+
+.pagos-post-cierre-page .ppc-tabla {
+    margin-top: 16px;
+}
+
+.pagos-post-cierre-page .ppc-tabla td:first-child {
+    width: 42px;
+    text-align: center;
+}
+
+.pagos-post-cierre-page .ppc-tabla input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.pagos-post-cierre-page .ppc-tabla input[type="checkbox"]:disabled {
+    cursor: not-allowed;
+}
+
+.pagos-post-cierre-page .ppc-seleccion {
+    margin: 6px 0 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.pagos-post-cierre-page .ppc-modal-dialog,
+#modalResultadoProceso .ppc-modal-dialog {
+    width: 95%;
+    max-width: 1100px;
+}
+
+.pagos-post-cierre-page .ppc-modal-title,
+#modalResultadoProceso .ppc-modal-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.pagos-post-cierre-page .ppc-modal-fecha,
+#modalResultadoProceso .ppc-modal-fecha {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(26, 111, 181, 0.3);
+    background: rgba(26, 111, 181, 0.08);
+    color: var(--ft-accent);
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.pagos-post-cierre-page .ppc-estado,
+#modalResultadoProceso .ppc-estado {
+    white-space: nowrap;
+    line-height: 1.4;
+}
+
+.pagos-post-cierre-page .ppc-modal-badges,
+#modalResultadoProceso .ppc-modal-badges {
+    justify-content: flex-start;
+    margin-top: 8px;
+}
+
+.pagos-post-cierre-page .ppc-modal-badges .ft-conteo,
+#modalResultadoProceso .ppc-modal-badges .ft-conteo {
+    gap: 5px;
+}
+
+/* Fallback: estilos del modal si Bootstrap lo mueve fuera del panel */
+#modalResultadoProceso .pgl-alerta {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin: 0 0 14px;
+    padding: 13px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--ft-border-soft, rgba(148, 163, 184, 0.35));
+}
+
+#modalResultadoProceso .pgl-alerta-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: #fff;
+    font-size: 15px;
+}
+
+#modalResultadoProceso .pgl-alerta strong {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 13px;
+}
+
+#modalResultadoProceso .ppc-alerta-ok {
+    background: rgba(46, 125, 82, 0.06);
+    border-color: rgba(46, 125, 82, 0.28);
+}
+
+#modalResultadoProceso .ppc-alerta-ok .pgl-alerta-icon {
+    background: linear-gradient(180deg, #3fb950 0%, #238636 100%);
+}
+
+#modalResultadoProceso .ppc-alerta-ok strong {
+    color: #2e7d52;
+}
+
+#modalResultadoProceso .ft-conteo {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ft-muted, #64748b);
+    background: var(--ft-bloque-bg, rgba(148, 163, 184, 0.08));
+    border: 1px solid var(--ft-border-soft, rgba(148, 163, 184, 0.35));
+    border-radius: 999px;
+    padding: 4px 10px;
+}
+
+#modalResultadoProceso .pgl-head-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+    .pagos-post-cierre-page .ppc-modal-fecha,
+    #modalResultadoProceso .ppc-modal-fecha {
+        border-color: rgba(88, 166, 255, 0.35);
+        background: rgba(88, 166, 255, 0.12);
+        color: #58a6ff;
+    }
+
+    .pagos-post-cierre-page .ppc-alerta-ok,
+    #modalResultadoProceso .ppc-alerta-ok {
+        background: rgba(63, 185, 80, 0.12);
+        border-color: rgba(63, 185, 80, 0.35);
+    }
+
+    .pagos-post-cierre-page .ppc-alerta-ok strong,
+    #modalResultadoProceso .ppc-alerta-ok strong {
+        color: #3fb950;
+    }
+}

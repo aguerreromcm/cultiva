@@ -338,6 +338,47 @@ class ImportacionPagosService
     }
 
     /**
+     * Nombre del grupo asociado al crédito capturado en la corrección de incidencias.
+     */
+    public static function consultarGrupoPorCredito(string $credito): array
+    {
+        $credito = str_pad(preg_replace('/\D/', '', $credito), 6, '0', STR_PAD_LEFT);
+        if ($credito === '' || $credito === '000000' || strlen($credito) !== 6) {
+            return Model::Responde(false, 'Ingrese un número de crédito de 6 dígitos.');
+        }
+
+        $repo = new ImportacionPagosRepository();
+        $grupo = $repo->obtenerGrupoPorCredito($credito);
+        if ($grupo === null || ($grupo['NOMBRE'] ?? '') === '') {
+            return Model::Responde(false, 'No se encontró el nombre del grupo para el crédito ' . $credito . '.');
+        }
+
+        return Model::Responde(true, 'Grupo encontrado.', $grupo);
+    }
+
+    /**
+     * Coincidencias de crédito/grupo por nombre (para apoyar la corrección de incidencias).
+     */
+    public static function buscarGruposPorNombre(string $nombre): array
+    {
+        $nombre = trim($nombre);
+        if (mb_strlen($nombre) < 2) {
+            return Model::Responde(false, 'Capture al menos 2 caracteres del nombre del grupo.');
+        }
+
+        $repo = new ImportacionPagosRepository();
+        $filas = $repo->buscarGruposPorNombre($nombre);
+        if ($filas === []) {
+            return Model::Responde(false, 'No se encontraron grupos con ese nombre.');
+        }
+
+        return Model::Responde(true, 'Se encontraron ' . count($filas) . ' coincidencia(s).', [
+            'filas' => $filas,
+            'total' => count($filas),
+        ]);
+    }
+
+    /**
      * @param array<int, array<string, mixed>> $filas
      * @return array<int, array<string, mixed>>
      */
