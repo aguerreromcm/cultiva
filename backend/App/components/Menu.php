@@ -139,6 +139,7 @@ class Menu
     {
         return [
             $this->enlace('Cierre de día', '/Pagos/CierreDia/', ['ADMIN', 'OFCLD', 'PLMV', 'LGFR', 'AMGM', 'GASC']),
+            $this->enlace('Pagos por corresponsal', '/Pagos/ReportePagosCorresponsal/', ['ADMIN', 'OFCLD', 'PLMV', 'LGFR', 'AMGM', 'GASC']),
         ];
     }
 

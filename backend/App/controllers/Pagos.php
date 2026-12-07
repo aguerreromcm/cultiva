@@ -5,6 +5,7 @@ namespace App\controllers;
 defined("APPPATH") or die("Access denied");
 
 use App\models\Creditos as CreditosDao;
+use App\models\Pagos as PagosDao;
 use App\services\AplicacionPagosService;
 use App\services\CierreDiaService;
 use App\services\ImportacionPagosService;
@@ -1124,6 +1125,321 @@ class Pagos extends Controller
             'fecha_pago' => $_POST['fecha_pago'] ?? '',
             'usuario' => $this->__usuario,
         ]));
+    }
+
+    /**
+     * Vista del reporte de pagos por corresponsal.
+     */
+    public function ReportePagosCorresponsal()
+    {
+        $hoy = date('Y-m-d');
+        $hace30 = date('Y-m-d', strtotime('-29 days'));
+
+        $js = <<<HTML
+            <script>
+                {$this->mensajes}
+                {$this->configuraTabla}
+                {$this->actualizaDatosTabla}
+                {$this->consultaServidor}
+                {$this->respuestaError}
+                {$this->respuestaSuccess}
+                {$this->descargaExcel}
+
+                const idTabla = "reportePagosCorresponsal"
+
+                const getParametros = (post = true) => {
+                    const p = {
+                        fechaInicial: $("#fechaInicial").val(),
+                        fechaFinal: $("#fechaFinal").val()
+                    }
+                    if (post) return p
+                    return Object.keys(p).map((key) => key + "=" + encodeURIComponent(p[key])).join("&")
+                }
+
+                const validaFechas = () => {
+                    const fi = $("#fechaInicial").val()
+                    const ff = $("#fechaFinal").val()
+                    if (!fi || !ff) {
+                        showError("Debe capturar la fecha inicial y la fecha final.")
+                        return false
+                    }
+                    if (fi > ff) {
+                        showError("La fecha inicial no puede ser mayor que la fecha final.")
+                        return false
+                    }
+                    return true
+                }
+
+                const mapearFilas = (datos) => (datos || []).map((r) => [
+                    r.CREDITO || "-",
+                    r.CICLO || "-",
+                    r.GRUPO || "-",
+                    r.CDG_REGION || "-",
+                    r.REGION || "-",
+                    r.CDG_SUCURSAL || "-",
+                    r.SUCURSAL || "-",
+                    r.CORRESPONSAL || "-",
+                    r.PAGOS ?? "-",
+                    r.TOTAL_CICLO ?? "-"
+                ])
+
+                const ordenCorresponsal = ["OXXO", "PAYCASH", "BANCOPEL", "DESCONOCIDO"]
+                const claseCorresponsal = {
+                    OXXO: "rpc-badge-oxxo",
+                    PAYCASH: "rpc-badge-paycash",
+                    BANCOPEL: "rpc-badge-bancoppel",
+                    DESCONOCIDO: "rpc-badge-desconocido"
+                }
+
+                const actualizarConteoCorresponsales = (datos) => {
+                    // Cuenta registros (filas) por corresponsal = debe sumar el total de la tabla
+                    const filas = {}
+                    const pagos = {}
+                    ;(datos || []).forEach((r) => {
+                        const nombre = (r.CORRESPONSAL || "DESCONOCIDO").toString().trim().toUpperCase() || "DESCONOCIDO"
+                        const nPagos = parseInt(r.PAGOS, 10)
+                        filas[nombre] = (filas[nombre] || 0) + 1
+                        pagos[nombre] = (pagos[nombre] || 0) + (isNaN(nPagos) ? 0 : nPagos)
+                    })
+
+                    const keys = Object.keys(filas).sort((a, b) => {
+                        const ia = ordenCorresponsal.indexOf(a)
+                        const ib = ordenCorresponsal.indexOf(b)
+                        if (ia === -1 && ib === -1) return a.localeCompare(b)
+                        if (ia === -1) return 1
+                        if (ib === -1) return -1
+                        return ia - ib
+                    })
+
+                    let totalFilas = 0
+                    let totalPagos = 0
+                    const html = keys.map((nombre) => {
+                        totalFilas += filas[nombre]
+                        totalPagos += (pagos[nombre] || 0)
+                        const clase = claseCorresponsal[nombre] || "rpc-badge-desconocido"
+                        return '<span class="ft-conteo ' + clase + '" title="' + (pagos[nombre] || 0).toLocaleString("es-MX") + ' pagos">'
+                            + '<span>' + nombre + '</span><b>' + filas[nombre].toLocaleString("es-MX") + '</b>'
+                            + '</span>'
+                    }).join("")
+                        + '<span class="ft-conteo rpc-badge-total" title="' + totalPagos.toLocaleString("es-MX") + ' pagos en total">'
+                        + '<span>Total</span><b>' + totalFilas.toLocaleString("es-MX") + '</b></span>'
+                    $("#conteoCorresponsales").html(html)
+                }
+
+                const mostrarResultados = (visible) => {
+                    $("#reporteSinConsulta").toggle(!visible)
+                    $("#reporteContenido").toggle(visible)
+                    $("#reporteContenido").toggleClass("conDatos", visible)
+                    if (!visible) $("#conteoCorresponsales").empty()
+                }
+
+                const buscarReporte = () => {
+                    if (!validaFechas()) return
+                    consultaServidor("/Pagos/BuscaReportePagosCorresponsal", getParametros(), (res) => {
+                        if (!res.success) {
+                            mostrarResultados(false)
+                            return respuestaError(idTabla, res.mensaje)
+                        }
+                        if (!res.datos || res.datos.length === 0) {
+                            mostrarResultados(false)
+                            return respuestaError(idTabla, "No se encontraron registros para el rango de fechas solicitado.")
+                        }
+                        mostrarResultados(true)
+                        actualizarConteoCorresponsales(res.datos)
+                        respuestaSuccess(idTabla, mapearFilas(res.datos))
+                    })
+                }
+
+                $(document).ready(() => {
+                    configuraTabla(idTabla)
+                    $("#buscar").click(buscarReporte)
+                    $("#exportar").click(() => {
+                        if (!validaFechas()) return
+                        descargaExcel("/Pagos/ExportReportePagosCorresponsal/?" + getParametros(false))
+                    })
+                })
+            </script>
+        HTML;
+
+        $extraHeader = $this->GetExtraHeader('Reporte pagos por corresponsal')
+            . '<link href="/css/pagos-importar.css" rel="stylesheet">'
+            . '<link href="/css/folios-tarjeta.css" rel="stylesheet">'
+            . '<link href="/css/pagos-con-gl.css" rel="stylesheet">'
+            . '<link href="/css/cierre-dia.css" rel="stylesheet">'
+            . <<<'CSS'
+            <style>
+                #conteoCorresponsales {
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: center;
+                    justify-content: flex-end;
+                    gap: 8px;
+                }
+                #conteoCorresponsales .ft-conteo {
+                    gap: 6px;
+                    font-weight: 700;
+                }
+                #conteoCorresponsales .ft-conteo b {
+                    font-variant-numeric: tabular-nums;
+                }
+                #conteoCorresponsales .rpc-badge-oxxo {
+                    color: #b42318;
+                    background: #fee4e2;
+                    border-color: rgba(180, 35, 24, 0.28);
+                }
+                #conteoCorresponsales .rpc-badge-paycash {
+                    color: #0f5a9a;
+                    background: #e5f1fb;
+                    border-color: rgba(15, 90, 154, 0.28);
+                }
+                #conteoCorresponsales .rpc-badge-bancoppel {
+                    color: #5b21b6;
+                    background: #efe7ff;
+                    border-color: rgba(91, 33, 182, 0.28);
+                }
+                #conteoCorresponsales .rpc-badge-desconocido {
+                    color: #b45309;
+                    background: #fef3c7;
+                    border-color: rgba(180, 83, 9, 0.28);
+                }
+                #conteoCorresponsales .rpc-badge-total {
+                    color: #1f2937;
+                    background: #eef2f7;
+                    border-color: rgba(31, 41, 55, 0.2);
+                }
+                #reporteContenido,
+                #reportePagosCorresponsal_wrapper {
+                    overflow-x: hidden;
+                    width: 100%;
+                }
+                #reportePagosCorresponsal {
+                    width: 100% !important;
+                    table-layout: fixed;
+                    font-size: 12px;
+                }
+                #reportePagosCorresponsal th,
+                #reportePagosCorresponsal td {
+                    white-space: normal;
+                    word-wrap: break-word;
+                    overflow-wrap: break-word;
+                    vertical-align: middle;
+                }
+                @media (prefers-color-scheme: dark) {
+                    #conteoCorresponsales .rpc-badge-oxxo {
+                        color: #ff7b72;
+                        background: rgba(248, 81, 73, 0.16);
+                        border-color: rgba(248, 81, 73, 0.3);
+                    }
+                    #conteoCorresponsales .rpc-badge-paycash {
+                        color: #79c0ff;
+                        background: rgba(88, 166, 255, 0.14);
+                        border-color: rgba(88, 166, 255, 0.3);
+                    }
+                    #conteoCorresponsales .rpc-badge-bancoppel {
+                        color: #d2a8ff;
+                        background: rgba(163, 113, 247, 0.16);
+                        border-color: rgba(163, 113, 247, 0.3);
+                    }
+                    #conteoCorresponsales .rpc-badge-desconocido {
+                        color: #e3b341;
+                        background: rgba(210, 153, 34, 0.16);
+                        border-color: rgba(210, 153, 34, 0.3);
+                    }
+                    #conteoCorresponsales .rpc-badge-total {
+                        color: #e6edf3;
+                        background: rgba(255, 255, 255, 0.08);
+                        border-color: rgba(255, 255, 255, 0.18);
+                    }
+                }
+            </style>
+            CSS;
+
+        View::set('fechaInicial', $hace30);
+        View::set('fechaFinal', $hoy);
+        View::set('fechaMaxima', $hoy);
+        View::set('header', $this->_contenedor->header($extraHeader));
+        View::set('footer', $this->_contenedor->footer($js));
+        View::render('pagos_reporte_corresponsal');
+    }
+
+    /**
+     * Devuelve los datos del reporte de pagos por corresponsal en JSON.
+     */
+    public function BuscaReportePagosCorresponsal()
+    {
+        set_time_limit(600);
+        $datos = [
+            'fechaInicial' => isset($_POST['fechaInicial']) ? trim((string) $_POST['fechaInicial']) : null,
+            'fechaFinal'   => isset($_POST['fechaFinal']) ? trim((string) $_POST['fechaFinal']) : null,
+        ];
+
+        if (!self::_validaFechaYMD($datos['fechaInicial']) || !self::_validaFechaYMD($datos['fechaFinal'])) {
+            $this->Responde(false, 'Las fechas enviadas no son válidas (formato esperado AAAA-MM-DD).');
+            return;
+        }
+        if ($datos['fechaInicial'] > $datos['fechaFinal']) {
+            $this->Responde(false, 'La fecha inicial no puede ser mayor que la fecha final.');
+            return;
+        }
+
+        echo json_encode(PagosDao::GetReportePagosCorresponsal($datos));
+    }
+
+    /**
+     * Descarga en Excel del reporte de pagos por corresponsal.
+     */
+    public function ExportReportePagosCorresponsal()
+    {
+        set_time_limit(600);
+        $datos = [
+            'fechaInicial' => isset($_GET['fechaInicial']) ? trim((string) $_GET['fechaInicial']) : null,
+            'fechaFinal'   => isset($_GET['fechaFinal']) ? trim((string) $_GET['fechaFinal']) : null,
+        ];
+
+        if (!self::_validaFechaYMD($datos['fechaInicial']) || !self::_validaFechaYMD($datos['fechaFinal']) || $datos['fechaInicial'] > $datos['fechaFinal']) {
+            http_response_code(400);
+            echo 'Rango de fechas inválido. Capture un rango correcto en formato AAAA-MM-DD.';
+            return;
+        }
+
+        $estilos = \PHPSpreadsheet::GetEstilosExcel();
+        $centrado = ['estilo' => $estilos['centrado']];
+
+        $columnas = [
+            \PHPSpreadsheet::ColumnaExcel('CREDITO', 'Crédito', $centrado),
+            \PHPSpreadsheet::ColumnaExcel('CICLO', 'Ciclo', $centrado),
+            \PHPSpreadsheet::ColumnaExcel('GRUPO', 'Grupo'),
+            \PHPSpreadsheet::ColumnaExcel('CDG_REGION', 'Cód. Región', $centrado),
+            \PHPSpreadsheet::ColumnaExcel('REGION', 'Región'),
+            \PHPSpreadsheet::ColumnaExcel('CDG_SUCURSAL', 'Cód. Sucursal', $centrado),
+            \PHPSpreadsheet::ColumnaExcel('SUCURSAL', 'Sucursal'),
+            \PHPSpreadsheet::ColumnaExcel('CORRESPONSAL', 'Corresponsal', $centrado),
+            \PHPSpreadsheet::ColumnaExcel('PAGOS', 'Pagos', $centrado),
+            \PHPSpreadsheet::ColumnaExcel('TOTAL_CICLO', 'Total ciclo', $centrado),
+        ];
+
+        $resultado = PagosDao::GetReportePagosCorresponsal($datos);
+        $filas = (!empty($resultado['success']) && isset($resultado['datos'])) ? $resultado['datos'] : [];
+
+        \PHPSpreadsheet::DescargaExcel(
+            'Reporte pagos por corresponsal CULTIVA',
+            'Reporte pagos corresponsal',
+            "Reporte pagos por corresponsal del {$datos['fechaInicial']} al {$datos['fechaFinal']}",
+            $columnas,
+            $filas
+        );
+    }
+
+    /**
+     * Valida que una cadena tenga el formato AAAA-MM-DD y sea una fecha real.
+     */
+    private static function _validaFechaYMD($fecha)
+    {
+        if (empty($fecha)) {
+            return false;
+        }
+        $d = \DateTime::createFromFormat('Y-m-d', $fecha);
+        return $d && $d->format('Y-m-d') === $fecha;
     }
 
     /**
