@@ -80,7 +80,7 @@ class Menu
     /** Opciones del submenú PLD */
     private function opcionesPLD()
     {
-        $permisos = ['AMGM', 'GASC', 'GBNA', 'LMVH', 'FECR', 'MAJL', 'AFJJ', 'LSOC', 'EZJL'];
+        $permisos = ['AMGM', 'GBNA', 'LMVH', 'FECR', 'MAJL', 'AFJJ', 'LSOC', 'EZJL'];
         return [
             $this->enlace('Reporte Desembolsos', '/Operaciones/ReportePLDDesembolsos/', $permisos),
             $this->enlace('Reporte Pagos', '/Operaciones/ReportePLDPagos/', $permisos),
@@ -95,7 +95,7 @@ class Menu
     /** Opciones del submenú Api Condusef */
     private function opcionesApiCondusef()
     {
-        $permisos = ['AMGM', 'GASC', 'GBNA', 'LMVH'];
+        $permisos = ['AMGM', 'GBNA', 'LMVH'];
         return [
             $this->enlace('Registrar Quejas REDECO', '/ApiCondusef/AddRedeco/', $permisos),
             $this->enlace('Registrar Reclamación REUNE', '/ApiCondusef/AddReune/', $permisos),
@@ -105,7 +105,7 @@ class Menu
     /** Opciones del submenú Créditos */
     private function opcionesCreditos()
     {
-        $permisos = ['AMGM', 'PHEE', 'GASC', 'LSOC', 'MAJL', 'AFJJ'];
+        $permisos = ['AMGM', 'PHEE', 'LSOC', 'MAJL', 'AFJJ'];
         return [
             $this->enlace('Reporte de Referencias', '/Creditos/ReporteReferencias/', $permisos),
             $this->enlace('Reporte de Prestamos', '/Creditos/ReportePrestamos/', $permisos),
@@ -116,7 +116,7 @@ class Menu
     /** Opciones del submenú Tesorería */
     private function opcionesTesoreria()
     {
-        $permisos = ['AMGM', 'PLMV', 'LGFR', 'MCDP', 'GASC', 'MAJL', 'AFJJ', 'JCMG', 'JACJ', 'MACI', 'GOCD'];
+        $permisos = ['AMGM', 'PLMV', 'LGFR', 'MCDP', 'MAJL', 'AFJJ', 'JCMG', 'JACJ', 'MACI', 'GOCD'];
         return [
             $this->enlace('Consulta Clientes Solicitudes', '/Tesoreria/', $permisos),
             $this->enlace('Reingresar Clientes a Grupo', '/Tesoreria/ReingresarClientesCredito/', $permisos),
@@ -129,8 +129,8 @@ class Menu
         return [
             $this->enlace('Consulta por Cliente', '/CDC/Consulta', ['AMGM', 'AMOCA']),
             $this->enlace('Mis Consultas', '/CDC/ConsultaGrupal', ['AMGM', 'AMOCA']),
-            $this->enlace('Consulta por Cliente (Admin)', '/CDC/ConsultaAdmin', ['AMGM', 'GASC', 'LSOC', 'ADMIN']),
-            $this->enlace('Consulta Global', '/CDC/ConsultaGlobal', ['AMGM', 'GASC', 'LSOC', 'ADMIN']),
+            $this->enlace('Consulta por Cliente (Admin)', '/CDC/ConsultaAdmin', ['AMGM', 'LSOC', 'ADMIN']),
+            $this->enlace('Consulta Global', '/CDC/ConsultaGlobal', ['AMGM', 'LSOC', 'ADMIN']),
         ];
     }
 
@@ -138,8 +138,8 @@ class Menu
     private function opcionesOperaciones()
     {
         return [
-            $this->enlace('Cierre de día', '/Pagos/CierreDia/', ['ADMIN', 'OFCLD', 'PLMV', 'LGFR', 'AMGM', 'GASC']),
-            $this->enlace('Pagos por corresponsal', '/Pagos/ReportePagosCorresponsal/', ['ADMIN', 'OFCLD', 'PLMV', 'LGFR', 'AMGM', 'GASC']),
+            $this->enlace('Cierre de día', '/Pagos/CierreDia/', ['ADMIN', 'OFCLD', 'PLMV', 'LGFR', 'AMGM']),
+            $this->enlace('Pagos por corresponsal', '/Pagos/ReportePagosCorresponsal/', ['ADMIN', 'OFCLD', 'PLMV', 'LGFR', 'AMGM']),
         ];
     }
 
