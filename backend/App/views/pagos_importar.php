@@ -644,6 +644,7 @@
                         <span class="ci-corr-grupo-label"><i class="fa fa-users"></i> Grupo</span>
                         <strong id="corr_grupo_nombre">—</strong>
                     </div>
+                    <p class="ci-corr-grupo-aviso" id="corr_grupo_aviso" style="display: none;" role="status"></p>
                 </div>
 
                 <div class="ci-corr-seccion ci-corr-buscar-wrap">
@@ -674,11 +675,7 @@
 
                 <div class="ci-corr-nota">
                     <i class="fa fa-info-circle"></i>
-                    <span>
-                        Se validará que el crédito y ciclo correspondan a un préstamo en situación Entregado.
-                        La referencia se generará con la clave del tipo (P: pago, G: garantía, 0: seguro),
-                        el crédito, el tipo de producto y el dígito verificador.
-                    </span>
+                    <span>Se validará que el crédito y ciclo correspondan a un préstamo en situación Entregado.</span>
                 </div>
             </div>
             <div class="modal-footer">

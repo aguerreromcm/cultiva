@@ -710,10 +710,20 @@ class Pagos extends Controller
                 const limpiarGrupoIncidencia = () => {
                     $("#corr_grupo_info").hide();
                     $("#corr_grupo_nombre").text("—");
+                    $("#corr_grupo_aviso").hide().text("");
                     $("#corr_buscar_grupo").val("");
                     $("#corr_grupos_resumen").text("");
                     $("#tablaGruposIncidencia tbody").empty();
                     $("#corr_grupos_resultados").hide();
+                };
+
+                const mostrarAvisoGrupo = (texto) => {
+                    const aviso = $("#corr_grupo_aviso");
+                    if (!texto) {
+                        aviso.hide().text("");
+                        return;
+                    }
+                    aviso.text(texto).show();
                 };
 
                 const mostrarGrupoIncidencia = (nombre) => {
@@ -722,6 +732,7 @@ class Pagos extends Controller
                         $("#corr_grupo_nombre").text("—");
                         return;
                     }
+                    mostrarAvisoGrupo("");
                     $("#corr_grupo_nombre").text(nombre);
                     $("#corr_grupo_info").show();
                 };
@@ -731,6 +742,7 @@ class Pagos extends Controller
                     const credito = ($("#corr_credito").val() || "").replace(/\D/g, "");
                     if (credito.length !== 6) {
                         mostrarGrupoIncidencia("");
+                        mostrarAvisoGrupo("");
                         return;
                     }
                     $.ajax({
@@ -741,10 +753,14 @@ class Pagos extends Controller
                     }).done((res) => {
                         if (!res || !res.success || !res.datos) {
                             mostrarGrupoIncidencia("");
+                            mostrarAvisoGrupo("No se encontró el crédito.");
                             return;
                         }
                         mostrarGrupoIncidencia(res.datos.NOMBRE || "");
-                    }).fail(() => mostrarGrupoIncidencia(""));
+                    }).fail(() => {
+                        mostrarGrupoIncidencia("");
+                        mostrarAvisoGrupo("No se pudo consultar el crédito.");
+                    });
                 };
 
                 const buscarGruposIncidencia = () => {
@@ -770,6 +786,7 @@ class Pagos extends Controller
                             tr.append($("<td></td>").text(f.SUCURSAL || "—"));
                             const btn = $("<button type='button' class='btn btn-xs btn-primary ci-corr-usar'></button>")
                                 .attr("data-credito", f.CDGNS || "")
+                                .attr("data-ciclo", f.CICLO || "")
                                 .attr("data-nombre", f.NOMBRE || "")
                                 .html("<i class='fa fa-check'></i> Usar");
                             tr.append($("<td class='text-center'></td>").append(btn));
@@ -814,14 +831,21 @@ class Pagos extends Controller
                 });
 
                 $("#corr_grupos_resultados").on("click", ".ci-corr-usar", function () {
-                    const credito = String($(this).data("credito") || "");
-                    const nombre = String($(this).data("nombre") || "");
+                    // attr (no .data) para conservar ceros a la izquierda en crédito/ciclo
+                    const credito = String($(this).attr("data-credito") || "");
+                    const ciclo = String($(this).attr("data-ciclo") || "");
+                    const nombre = String($(this).attr("data-nombre") || "");
                     $("#corr_credito").val(credito);
+                    $("#corr_ciclo").val(ciclo);
                     mostrarGrupoIncidencia(nombre);
                     $("#corr_grupos_resultados").hide();
                     $("#tablaGruposIncidencia tbody").empty();
                     $("#corr_grupos_resumen").text("");
-                    $("#corr_ciclo").focus();
+                    if (ciclo) {
+                        $("#btn_guardar_correccion").focus();
+                    } else {
+                        $("#corr_ciclo").focus();
+                    }
                 });
 
                 $("#btn_guardar_correccion").click(async () => {

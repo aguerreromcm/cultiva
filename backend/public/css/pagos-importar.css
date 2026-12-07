@@ -1084,6 +1084,13 @@
     color: var(--ft-dark, #0f172a);
 }
 
+#modalCorregirIncidencia .ci-corr-grupo-aviso {
+    margin: 6px 0 0;
+    font-size: 12px;
+    line-height: 1.35;
+    color: #9a3412;
+}
+
 #modalCorregirIncidencia .ci-corr-buscar {
     display: flex;
     gap: 8px;
